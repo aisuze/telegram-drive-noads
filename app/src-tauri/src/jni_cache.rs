@@ -3,7 +3,7 @@
 // hook): the app ClassLoader and the MainActivity class, so later commands can
 // call static helper methods on MainActivity from any thread.
 
-use jni::objects::GlobalRef;
+use jni::objects::{GlobalRef, JClass, JObject};
 use std::sync::OnceLock;
 
 static CLASS_LOADER: OnceLock<GlobalRef> = OnceLock::new();
@@ -21,8 +21,11 @@ pub fn set_main_activity_class(class_ref: GlobalRef) -> Result<(), &'static str>
         .map_err(|_| "main activity class already cached")
 }
 
-pub fn get_main_activity_jclass() -> Option<GlobalRef> {
-    MAIN_ACTIVITY_CLASS.get().cloned()
+pub fn get_main_activity_jclass() -> Option<JClass<'static>> {
+    MAIN_ACTIVITY_CLASS.get().map(|global| {
+        let obj: JObject<'static> = global.as_obj().clone();
+        JClass::from(obj)
+    })
 }
 
 #[allow(dead_code)]
