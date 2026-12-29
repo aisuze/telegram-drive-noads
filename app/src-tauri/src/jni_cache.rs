@@ -23,7 +23,11 @@ pub fn set_main_activity_class(class_ref: GlobalRef) -> Result<(), &'static str>
 
 pub fn get_main_activity_jclass() -> Option<JClass<'static>> {
     MAIN_ACTIVITY_CLASS.get().map(|global| {
-        let obj: JObject<'static> = global.as_obj().clone();
+        // The GlobalRef lives in the static above, so extending the raw
+        // pointer's lifetime to 'static is sound. JObject drop is a no-op
+        // (global refs are only released by GlobalRef::drop).
+        let raw = global.as_obj().as_raw();
+        let obj = unsafe { JObject::from_raw(raw) };
         JClass::from(obj)
     })
 }
