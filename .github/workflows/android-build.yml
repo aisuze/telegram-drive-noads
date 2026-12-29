@@ -65,7 +65,7 @@ jobs:
         run: npx tauri android build --apk --target aarch64
 
       - name: Generate keystore and sign APK
-        working-directory: app/src-tauri/gen/android/app/build/outputs/apk/arm64/release
+        working-directory: app/src-tauri/gen/android/app/build/outputs/apk/universal/release
         run: |
           KEYSTORE="$HOME/td.keystore"
           keytool -genkeypair -v -keystore "$KEYSTORE" -alias td \
@@ -73,7 +73,7 @@ jobs:
             -storepass telegramdrive -keypass telegramdrive \
             -dname "CN=Telegram Drive NoAds, OU=Personal, O=Personal, L=ID, ST=ID, C=ID"
           BT=$ANDROID_HOME/build-tools/34.0.0
-          $BT/zipalign -f 4 app-arm64-release-unsigned.apk aligned.apk
+          $BT/zipalign -f 4 app-universal-release-unsigned.apk aligned.apk
           $BT/apksigner sign --ks "$KEYSTORE" --ks-pass pass:telegramdrive \
             --key-pass pass:telegramdrive --out Telegram-Drive-NoAds-arm64.apk aligned.apk
           $BT/apksigner verify --print-certs Telegram-Drive-NoAds-arm64.apk || true
@@ -83,5 +83,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: telegram-drive-noads-apk
-          path: app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/Telegram-Drive-NoAds-arm64.apk
+          path: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/Telegram-Drive-NoAds-arm64.apk
           if-no-files-found: error
