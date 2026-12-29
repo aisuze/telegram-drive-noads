@@ -50,15 +50,15 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: npx tauri android init
 
-      - name: Build Android APK (all ABIs)
+      - name: Build Android APK (arm64 only, keeps size < 100 MB)
         working-directory: app
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           NDK_HOME: /usr/local/lib/android/sdk/ndk-bundle
-        run: npx tauri android build --apk
+        run: npx tauri android build --apk --target aarch64
 
       - name: Generate keystore and sign APK
-        working-directory: app/src-tauri/gen/android/app/build/outputs/apk/universal/release
+        working-directory: app/src-tauri/gen/android/app/build/outputs/apk/arm64/release
         run: |
           KEYSTORE="$HOME/td.keystore"
           keytool -genkeypair -v -keystore "$KEYSTORE" -alias td \
@@ -66,14 +66,15 @@ jobs:
             -storepass telegramdrive -keypass telegramdrive \
             -dname "CN=Telegram Drive NoAds, OU=Personal, O=Personal, L=ID, ST=ID, C=ID"
           BT=$ANDROID_HOME/build-tools/34.0.0
-          $BT/zipalign -f 4 app-universal-release-unsigned.apk aligned.apk
+          $BT/zipalign -f 4 app-arm64-release-unsigned.apk aligned.apk
           $BT/apksigner sign --ks "$KEYSTORE" --ks-pass pass:telegramdrive \
-            --key-pass pass:telegramdrive --out Telegram-Drive-NoAds.apk aligned.apk
-          $BT/apksigner verify --print-certs Telegram-Drive-NoAds.apk || true
+            --key-pass pass:telegramdrive --out Telegram-Drive-NoAds-arm64.apk aligned.apk
+          $BT/apksigner verify --print-certs Telegram-Drive-NoAds-arm64.apk || true
+          ls -la
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: telegram-drive-noads-apk
-          path: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/Telegram-Drive-NoAds.apk
+          path: app/src-tauri/gen/android/app/build/outputs/apk/arm64/release/Telegram-Drive-NoAds-arm64.apk
           if-no-files-found: error
