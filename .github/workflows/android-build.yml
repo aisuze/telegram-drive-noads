@@ -44,17 +44,24 @@ jobs:
         working-directory: app
         run: npm run build
 
+      - name: Detect NDK
+        id: ndk
+        run: echo "path=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)" >> "$GITHUB_OUTPUT"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+
       - name: Init Tauri Android project
         working-directory: app
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: npx tauri android init
 
       - name: Build Android APK (arm64 only, keeps size < 100 MB)
         working-directory: app
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
-          NDK_HOME: /usr/local/lib/android/sdk/ndk-bundle
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: npx tauri android build --apk --target aarch64
 
       - name: Generate keystore and sign APK
