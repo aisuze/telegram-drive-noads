@@ -42,7 +42,8 @@ jobs:
 
       - name: Install custom MainActivity
         run: |
-          DST=app/src-tauri/gen/android/app/src/main/java/com/cameronamer/telegramdrive/MainActivity.kt
+          DST=$(find app/src-tauri/gen/android -name MainActivity.kt | head -1)
+          echo "Replacing: $DST"
           cp app/src-tauri/android-src/MainActivity.kt "$DST"
 
       - name: Build frontend
