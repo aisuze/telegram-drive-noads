@@ -77,10 +77,11 @@ jobs:
       - name: Run on emulator and capture crash log
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 29
           arch: x86_64
-          profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
+          profile: pixel
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 -cores 4 -accel on
           script: |
             APK="${{ steps.apk.outputs.path }}"
             adb install -t "$APK"
