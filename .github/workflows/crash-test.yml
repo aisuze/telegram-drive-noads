@@ -90,7 +90,7 @@ jobs:
             # bersihkan log lama
             adb logcat -c
             # launch app
-            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
+            adb shell monkey -p com.cameronamer.telegramdrive -c android.intent.category.LAUNCHER 1
             sleep 15
             # dump semua log terkait crash & app
             adb logcat -d -b crash > crash_buffer.txt || true
@@ -98,7 +98,7 @@ jobs:
             echo "=== CRASH BUFFER ==="
             cat crash_buffer.txt | head -100
             echo "=== APP PROCESS CHECK ==="
-            adb shell pidof $PKG || echo "PROCESS DEAD / NEVER STARTED"
+            adb shell pidof com.cameronamer.telegramdrive || echo "PROCESS DEAD / NEVER STARTED"
             echo "=== RELEVANT LINES ==="
             grep -iE "telegramdrive|tauri|AndroidRuntime|FATAL" full_logcat.txt | head -80 || true
 
