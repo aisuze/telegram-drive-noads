@@ -40,12 +40,6 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Install custom MainActivity
-        run: |
-          DST=$(find app/src-tauri/gen/android -name MainActivity.kt | head -1)
-          echo "Replacing: $DST"
-          cp app/src-tauri/android-src/MainActivity.kt "$DST"
-
       - name: Build frontend
         working-directory: app
         run: npm run build
@@ -62,6 +56,12 @@ jobs:
           ANDROID_HOME: /usr/local/lib/android/sdk
           NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: npx tauri android init
+
+      - name: Install custom MainActivity
+        run: |
+          DST=$(find app/src-tauri/gen/android -name MainActivity.kt | head -1)
+          echo "Replacing: $DST"
+          cp app/src-tauri/android-src/MainActivity.kt "$DST"
 
       - name: Build x86_64 release APK (for emulator)
         working-directory: app
