@@ -57,14 +57,24 @@ jobs:
           NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: npx tauri android init
 
-      - name: Build x86_64 debug APK (for emulator)
+      - name: Build x86_64 release APK (for emulator)
         working-directory: app
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           NDK_HOME: ${{ steps.ndk.outputs.path }}
         run: |
-          npx tauri android build --apk --debug --target x86_64
+          npx tauri android build --apk --target x86_64
           find src-tauri/gen/android/app/build/outputs -name "*.apk" -exec ls -la {} \;
+
+      - name: Sign release APK
+        run: |
+          KS=/tmp/td.keystore
+          keytool -genkeypair -v -keystore $KS -alias td -keyalg RSA -keysize 2048 -validity 10000 -storepass tdpass123 -keypass tdpass123 -dname "CN=Telegram Drive NoAds"
+          BT=$ANDROID_HOME/build-tools/34.0.0
+          APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
+          $BT/zipalign -f 4 "$APK" /tmp/aligned.apk
+          $BT/apksigner sign --ks $KS --ks-pass pass:tdpass123 --key-pass pass:tdpass123 --out /tmp/signed.apk /tmp/aligned.apk
+          cp /tmp/signed.apk "$APK"
 
       - name: Locate APK
         id: apk
@@ -85,7 +95,7 @@ jobs:
           emulator-boot-timeout: 3000
           disable-animations: false
           script: |
-            adb install -t app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk || adb install -t $(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
+            adb install -t $(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
             PKG="com.cameronamer.telegramdrive"
             # bersihkan log lama
             adb logcat -c
