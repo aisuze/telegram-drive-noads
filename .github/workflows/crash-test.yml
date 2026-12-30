@@ -100,15 +100,11 @@ jobs:
             adb shell ping -c 2 8.8.8.8 > ping.txt 2>&1 || true; tail -3 ping.txt
             adb shell screencap -p /sdcard/s1.png; adb pull /sdcard/s1.png shot1.png; ls -la shot1.png
             # attach to WebView via CDP and drive the login form from inside
-            PID=$(adb shell pidof com.cameronamer.telegramdrive | tr -d '\r')
-            echo "APP PID: $PID"
-            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID || true
+            adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof com.cameronamer.telegramdrive | tr -d '\r') || true
             sleep 2
-            curl -s http://127.0.0.1:9222/json | head -c 800 || true
+            curl -s http://127.0.0.1:9222/json | head -c 600 || true
             echo
-            mkdir -p wsprobe && cd wsprobe && npm init -y >/dev/null 2>&1 && npm install ws@8 >/dev/null 2>&1
-            node ../.github/scripts/devtools-probe.js || true
-            cd ..
+            node .github/scripts/devtools-probe.js || true
             adb logcat -d -b crash -b main > dump1.txt || true
             sleep 15
             adb logcat -d -b crash -b main > dump2.txt || true
