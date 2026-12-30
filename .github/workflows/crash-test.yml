@@ -107,18 +107,57 @@ jobs:
             adb logcat -c
             # launch app
             adb shell monkey -p com.cameronamer.telegramdrive -c android.intent.category.LAUNCHER 1
-            sleep 30
+            sleep 25
+            # === reproduce login flow: fill api_id / api_hash and tap phone login ===
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb pull /sdcard/ui.xml ui_before.xml || true
+            python3 - <<'PYEOF'
+import re
+xml=open('ui_before.xml',encoding='utf-8').read()
+nodes=re.findall(r'<node[^>]*/>', xml)+re.findall(r'<node[^>]*>', xml)
+def bounds(n):
+    m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+    if not m: return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)))
+edits=[b for n in nodes if 'class="android.widget.EditText"' in n for b in [bounds(n)] if b]
+btn=None
+for n in nodes:
+    if 'Lanjutkan masuk' in n or 'phone' in n.lower():
+        b=bounds(n)
+        if b: btn=b
+print('EDITS:', edits, 'BTN:', btn)
+with open('coords.txt','w') as f:
+    for i,b in enumerate(edits):
+        f.write(f"{(b[0]+b[2])//2} {(b[1]+b[3])//2}\n")
+    if btn: f.write(f"BTN {(btn[0]+btn[2])//2} {(btn[1]+btn[3])//2}\n")
+PYEOF
+            cat coords.txt || true
+            if [ -s coords.txt ]; then
+              XY1=$(sed -n 1p coords.txt); XY2=$(sed -n 2p coords.txt)
+              if [ -n "$XY1" ]; then set -- $XY1; adb shell input tap $1 $2; sleep 2; adb shell input text "34689370"; adb shell input keyevent 111; fi
+              if [ -n "$XY2" ]; then set -- $XY2; adb shell input tap $1 $2; sleep 2; adb shell input text "3461d5e8d0ba39b5963d299f0dd12672"; adb shell input keyevent 111; fi
+              BT=$(grep BTN coords.txt | head -1)
+              if [ -n "$BT" ]; then set -- $BT; shift; adb shell input tap $1 $2; echo "TAPPED LOGIN BUTTON"; fi
+              sleep 15
+              adb shell uiautomator dump /sdcard/ui2.xml || true
+              adb pull /sdcard/ui2.xml ui_after.xml || true
+            fi
             adb logcat -d -b crash -b main > dump1.txt || true
             sleep 15
             adb logcat -d -b crash -b main > dump2.txt || true
             cat dump1.txt dump2.txt > full_logcat.txt
             adb logcat -d -b crash > crash_buffer.txt || true
+            echo "=== APP LOG FILE ==="
+            adb shell run-as com.cameronamer.telegramdrive find files -name "*.log" 2>/dev/null | head -5
+            adb shell run-as com.cameronamer.telegramdrive cat $(adb shell run-as com.cameronamer.telegramdrive find files -name "*.log" 2>/dev/null | head -1) 2>/dev/null | tail -60 || true
+            echo "=== UI AFTER (errors) ==="
+            grep -oE "Operasi[^\"]*" ui_after.xml 2>/dev/null | head -3 || true
             echo "=== CRASH BUFFER ==="
             cat crash_buffer.txt | head -150
             echo "=== APP PROCESS CHECK ==="
             adb shell pidof com.cameronamer.telegramdrive || echo "PROCESS DEAD / NEVER STARTED"
             echo "=== RELEVANT LINES ==="
-            grep -iE "telegramdrive|tauri|AndroidRuntime|FATAL|Abort message|DEBUG" full_logcat.txt | head -120 || true
+            grep -iE "telegramdrive|tauri|AndroidRuntime|FATAL|Abort message|DEBUG|RustStdout" full_logcat.txt | head -150 || true
 
       - name: Upload logs
         if: always()
