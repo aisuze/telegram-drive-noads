@@ -97,21 +97,14 @@ jobs:
             adb logcat -c
             adb shell monkey -p com.cameronamer.telegramdrive -c android.intent.category.LAUNCHER 1
             sleep 25
-            # reproduce login flow: fill api_id / api_hash, tap phone login
-            adb shell uiautomator dump /sdcard/ui.xml || true
-            adb pull /sdcard/ui.xml ui_before.xml || true
-            python3 .github/scripts/login-probe.py ui_before.xml || true
-            cat coords.txt || true
-            if [ -s coords.txt ]; then
-              XY1=$(sed -n 1p coords.txt); XY2=$(sed -n 2p coords.txt)
-              if [ -n "$XY1" ]; then set -- $XY1; adb shell input tap $1 $2; sleep 2; adb shell input text "34689370"; adb shell input keyevent 111; fi
-              if [ -n "$XY2" ]; then set -- $XY2; adb shell input tap $1 $2; sleep 2; adb shell input text "3461d5e8d0ba39b5963d299f0dd12672"; adb shell input keyevent 111; fi
-              BT=$(grep BTN coords.txt | head -1)
-              if [ -n "$BT" ]; then set -- $BT; shift; adb shell input tap $1 $2; echo "TAPPED LOGIN BUTTON"; fi
-              sleep 15
-              adb shell uiautomator dump /sdcard/ui2.xml || true
-              adb pull /sdcard/ui2.xml ui_after.xml || true
-            fi
+            # reproduce login flow with proportional coordinates (WebView UI)
+            adb shell input tap 540 990; sleep 2; adb shell input text "34689370"; sleep 1; adb shell input keyevent 111
+            sleep 2
+            adb shell input tap 540 1082; sleep 2; adb shell input text "3461d5e8d0ba39b5963d299f0dd12672"; sleep 1; adb shell input keyevent 111
+            sleep 2
+            adb shell uiautomator dump /sdcard/ui_mid.xml; adb pull /sdcard/ui_mid.xml ui_mid.xml; wc -c ui_mid.xml
+            adb shell input tap 540 1166; echo "TAPPED LOGIN BUTTON"; sleep 20
+            adb shell uiautomator dump /sdcard/ui2.xml; adb pull /sdcard/ui2.xml ui_after.xml; wc -c ui_after.xml
             adb logcat -d -b crash -b main > dump1.txt || true
             sleep 15
             adb logcat -d -b crash -b main > dump2.txt || true
