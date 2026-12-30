@@ -107,10 +107,6 @@ jobs:
             curl -s http://127.0.0.1:9222/json | head -c 800 || true
             echo
             mkdir -p wsprobe && cd wsprobe && npm init -y >/dev/null 2>&1 && npm install ws@8 >/dev/null 2>&1
-            node -e "
-const http=require('http');
-http.get('http://127.0.0.1:9222/json',(r)=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>console.log(d.slice(0,500)))}).on('error',e=>console.log('ERR',e.message))
-"
             node ../.github/scripts/devtools-probe.js || true
             cd ..
             adb logcat -d -b crash -b main > dump1.txt || true
