@@ -9,6 +9,7 @@ import android.os.Environment
 import android.os.StatFs
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import android.view.WindowManager
 
 class MainActivity : TauriActivity() {
@@ -36,10 +37,12 @@ class MainActivity : TauriActivity() {
         }
 
         @JvmStatic fun getSupporterSecret(key: String?): String? {
+            Log.i("TDNative", "getSupporterSecret called, ctx=" + (appContext != null))
             return key?.let { prefs()?.getString(it, null) }
         }
 
         @JvmStatic fun putSupporterSecret(key: String?, value: String?): Boolean {
+            Log.i("TDNative", "putSupporterSecret called, ctx=" + (appContext != null))
             if (key == null || value == null) return false
             return prefs()?.edit()?.putString(key, value)?.commit() ?: false
         }

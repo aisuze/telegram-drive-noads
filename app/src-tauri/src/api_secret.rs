@@ -48,7 +48,16 @@ pub fn delete_api_hash() -> Result<(), String> {
 
 #[cfg(target_os = "android")]
 fn android_secret(operation: &str, value: Option<&str>) -> Result<Option<String>, String> {
+    // No-ads build diagnostics: surface every failure to logcat (tag RustStdoutStderr).
+    macro_rules! dbg_err {
+        ($msg:expr) => {{
+            let m: String = $msg;
+            eprintln!("TDNative: android_secret({}) failed: {}", operation, m);
+            Err(m)
+        }};
+    }
     let main_class = crate::jni_cache::get_main_activity_jclass().ok_or_else(|| {
+        eprintln!("TDNative: android_secret({}) failed: MainActivity not cached yet", operation);
         "Android secure credential storage is still starting; try again in a moment".to_string()
     })?;
     let context = ndk_context::android_context();
@@ -131,18 +140,18 @@ fn android_secret(operation: &str, value: Option<&str>) -> Result<Option<String>
 
 #[cfg(target_os = "android")]
 pub fn load_api_hash() -> Result<Option<String>, String> {
-    android_secret("get", None)
+    android_secret("get", None).inspect_err(|e| eprintln!("TDNative: read_api_hash failed: {}", e))
 }
 
 #[cfg(target_os = "android")]
 pub fn store_api_hash(value: &str) -> Result<(), String> {
     validate_api_hash(value)?;
-    android_secret("put", Some(value)).map(|_| ())
+    android_secret("put", Some(value)).map(|_| ()).inspect_err(|e| eprintln!("TDNative: store_api_hash failed: {}", e))
 }
 
 #[cfg(target_os = "android")]
 pub fn delete_api_hash() -> Result<(), String> {
-    android_secret("delete", None).map(|_| ())
+    android_secret("delete", None).map(|_| ()).inspect_err(|e| eprintln!("TDNative: delete_api_hash failed: {}", e))
 }
 
 fn validate_api_hash(value: &str) -> Result<(), String> {
