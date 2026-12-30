@@ -1,0 +1,87 @@
+name: Build Android APK (no-ads)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.93.1
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+          components: rustfmt
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workdirs: app/src-tauri
+
+      - name: Install frontend deps
+        working-directory: app
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: app
+        run: npm run build
+
+      - name: Detect NDK
+        id: ndk
+        run: echo "path=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)" >> "$GITHUB_OUTPUT"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+
+      - name: Init Tauri Android project
+        working-directory: app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
+        run: npx tauri android init
+
+      - name: Build Android APK (arm64 only, keeps size < 100 MB)
+        working-directory: app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
+        run: npx tauri android build --apk --target aarch64
+
+      - name: Generate keystore and sign APK
+        working-directory: app/src-tauri/gen/android/app/build/outputs/apk/universal/release
+        run: |
+          KEYSTORE="$HOME/td.keystore"
+          keytool -genkeypair -v -keystore "$KEYSTORE" -alias td \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass telegramdrive -keypass telegramdrive \
+            -dname "CN=Telegram Drive NoAds, OU=Personal, O=Personal, L=ID, ST=ID, C=ID"
+          BT=$ANDROID_HOME/build-tools/34.0.0
+          $BT/zipalign -f 4 app-universal-release-unsigned.apk aligned.apk
+          $BT/apksigner sign --ks "$KEYSTORE" --ks-pass pass:telegramdrive \
+            --key-pass pass:telegramdrive --out Telegram-Drive-NoAds-arm64.apk aligned.apk
+          $BT/apksigner verify --print-certs Telegram-Drive-NoAds-arm64.apk || true
+          ls -la
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: telegram-drive-noads-apk
+          path: app/src-tauri/gen/android/app/build/outputs/apk/universal/release/Telegram-Drive-NoAds-arm64.apk
+          if-no-files-found: error
