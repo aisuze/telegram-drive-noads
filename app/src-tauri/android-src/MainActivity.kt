@@ -10,6 +10,7 @@ import android.os.StatFs
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import android.webkit.WebView
 import android.view.WindowManager
 
 class MainActivity : TauriActivity() {
@@ -19,6 +20,7 @@ class MainActivity : TauriActivity() {
         appContext = applicationContext
         activityRef = this
         applyPrivacy()
+        WebView.setWebContentsDebuggingEnabled(true)
     }
 
     companion object {

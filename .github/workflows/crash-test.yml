@@ -99,15 +99,20 @@ jobs:
             sleep 25
             adb shell ping -c 2 8.8.8.8 > ping.txt 2>&1 || true; tail -3 ping.txt
             adb shell screencap -p /sdcard/s1.png; adb pull /sdcard/s1.png shot1.png; ls -la shot1.png
-            # reproduce login flow with proportional coordinates (WebView UI)
-            adb shell input tap 540 990; sleep 2; adb shell input text "34689370"; sleep 1; adb shell input keyevent 111
+            # attach to WebView via CDP and drive the login form from inside
+            PID=$(adb shell pidof com.cameronamer.telegramdrive | tr -d '\r')
+            echo "APP PID: $PID"
+            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID || true
             sleep 2
-            adb shell input tap 540 1082; sleep 2; adb shell input text "3461d5e8d0ba39b5963d299f0dd12672"; sleep 1; adb shell input keyevent 111
-            sleep 2
-            adb shell uiautomator dump /sdcard/ui_mid.xml; adb pull /sdcard/ui_mid.xml ui_mid.xml; wc -c ui_mid.xml
-            adb shell input tap 540 1166; echo "TAPPED LOGIN BUTTON"; sleep 20
-            adb shell screencap -p /sdcard/s2.png; adb pull /sdcard/s2.png shot2.png; ls -la shot2.png
-            adb shell uiautomator dump /sdcard/ui2.xml; adb pull /sdcard/ui2.xml ui_after.xml; wc -c ui_after.xml
+            curl -s http://127.0.0.1:9222/json | head -c 800 || true
+            echo
+            mkdir -p wsprobe && cd wsprobe && npm init -y >/dev/null 2>&1 && npm install ws@8 >/dev/null 2>&1
+            node -e "
+const http=require('http');
+http.get('http://127.0.0.1:9222/json',(r)=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>console.log(d.slice(0,500)))}).on('error',e=>console.log('ERR',e.message))
+"
+            node ../.github/scripts/devtools-probe.js || true
+            cd ..
             adb logcat -d -b crash -b main > dump1.txt || true
             sleep 15
             adb logcat -d -b crash -b main > dump2.txt || true
