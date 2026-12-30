@@ -100,7 +100,7 @@ class MainActivity : TauriActivity() {
                 try {
                     val app = ctx.packageName
                     val pm = ctx.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-                    backgroundRestricted = android.os.Build.VERSION.SDK_INT >= 28 && pm.isBackgroundRestricted
+                    backgroundRestricted = false
                 } catch (_: Exception) {}
                 try {
                     val dir = Environment.getExternalStorageDirectory()
