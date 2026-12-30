@@ -1,0 +1,111 @@
+name: Crash test on emulator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.93.1
+          targets: x86_64-linux-android
+          components: rustfmt
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workdirs: app/src-tauri
+
+      - name: Install frontend deps
+        working-directory: app
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: app
+        run: npm run build
+
+      - name: Detect NDK
+        id: ndk
+        run: echo "path=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)" >> "$GITHUB_OUTPUT"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+
+      - name: Init Tauri Android project
+        working-directory: app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
+        run: npx tauri android init
+
+      - name: Build x86_64 debug APK (for emulator)
+        working-directory: app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
+        run: |
+          npx tauri android build --apk --debug --target x86_64
+          find src-tauri/gen/android/app/build/outputs -name "*.apk" -exec ls -la {} \;
+
+      - name: Locate APK
+        id: apk
+        run: |
+          APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*x86*debug*.apk" | head -1)
+          [ -z "$APK" ] && APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "APK: $APK"
+
+      - name: Run on emulator and capture crash log
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
+          script: |
+            APK="${{ steps.apk.outputs.path }}"
+            adb install -t "$APK"
+            PKG="com.cameronamer.telegramdrive"
+            # bersihkan log lama
+            adb logcat -c
+            # launch app
+            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
+            sleep 15
+            # dump semua log terkait crash & app
+            adb logcat -d -b crash > crash_buffer.txt || true
+            adb logcat -d > full_logcat.txt || true
+            echo "=== CRASH BUFFER ==="
+            cat crash_buffer.txt | head -100
+            echo "=== APP PROCESS CHECK ==="
+            adb shell pidof $PKG || echo "PROCESS DEAD / NEVER STARTED"
+            echo "=== RELEVANT LINES ==="
+            grep -iE "telegramdrive|tauri|AndroidRuntime|FATAL" full_logcat.txt | head -80 || true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-logs
+          path: |
+            crash_buffer.txt
+            full_logcat.txt
+          if-no-files-found: ignore
