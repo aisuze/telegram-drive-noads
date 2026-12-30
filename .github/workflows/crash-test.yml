@@ -40,6 +40,11 @@ jobs:
         working-directory: app
         run: npm ci
 
+      - name: Install custom MainActivity
+        run: |
+          DST=app/src-tauri/gen/android/app/src/main/java/com/cameronamer/telegramdrive/MainActivity.kt
+          cp app/src-tauri/android-src/MainActivity.kt "$DST"
+
       - name: Build frontend
         working-directory: app
         run: npm run build
