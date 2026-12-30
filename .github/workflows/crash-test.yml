@@ -9,7 +9,7 @@ permissions:
 jobs:
   emulate:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -76,12 +76,14 @@ jobs:
 
       - name: Run on emulator and capture crash log
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 29
           arch: x86_64
           profile: pixel
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 -cores 4 -accel on
+          emulator-boot-timeout: 3000
+          disable-animations: false
           script: |
             APK="${{ steps.apk.outputs.path }}"
             adb install -t "$APK"
