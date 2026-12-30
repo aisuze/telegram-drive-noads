@@ -1,0 +1,125 @@
+name: Crash test RELEASE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.93.1
+          targets: x86_64-linux-android
+          components: rustfmt
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workdirs: app/src-tauri
+
+      - name: Install frontend deps
+        working-directory: app
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: app
+        run: npm run build
+
+      - name: Detect NDK
+        id: ndk
+        run: echo "path=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)" >> "$GITHUB_OUTPUT"
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+
+      - name: Init Tauri Android project
+        working-directory: app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
+        run: npx tauri android init
+
+      - name: Build x86_64 release APK (for emulator)
+        working-directory: app
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          NDK_HOME: ${{ steps.ndk.outputs.path }}
+        run: |
+          npx tauri android build --apk --target x86_64
+          find src-tauri/gen/android/app/build/outputs -name "*.apk" -exec ls -la {} \;
+
+      - name: Sign release APK
+        run: |
+          KS=/tmp/td.keystore
+          keytool -genkeypair -v -keystore $KS -alias td -keyalg RSA -keysize 2048 -validity 10000 -storepass tdpass123 -keypass tdpass123 -dname "CN=Telegram Drive NoAds"
+          BT=$ANDROID_HOME/build-tools/34.0.0
+          APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
+          $BT/zipalign -f 4 "$APK" /tmp/aligned.apk
+          $BT/apksigner sign --ks $KS --ks-pass pass:tdpass123 --key-pass pass:tdpass123 --out /tmp/signed.apk /tmp/aligned.apk
+          cp /tmp/signed.apk "$APK"
+
+      - name: Locate APK
+        id: apk
+        run: |
+          APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*x86*debug*.apk" | head -1)
+          [ -z "$APK" ] && APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "APK: $APK"
+
+      - name: Run on emulator and capture crash log
+        uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 29
+          arch: x86_64
+          profile: pixel
+          emulator-boot-timeout: 3000
+          disable-animations: false
+          script: |
+            adb install -t $(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
+            PKG="com.cameronamer.telegramdrive"
+            # bersihkan log lama
+            adb logcat -c
+            # launch app
+            adb shell monkey -p com.cameronamer.telegramdrive -c android.intent.category.LAUNCHER 1
+            sleep 30
+            adb logcat -d -b crash -b main > dump1.txt || true
+            sleep 15
+            adb logcat -d -b crash -b main > dump2.txt || true
+            cat dump1.txt dump2.txt > full_logcat.txt
+            adb logcat -d -b crash > crash_buffer.txt || true
+            echo "=== CRASH BUFFER ==="
+            cat crash_buffer.txt | head -150
+            echo "=== APP PROCESS CHECK ==="
+            adb shell pidof com.cameronamer.telegramdrive || echo "PROCESS DEAD / NEVER STARTED"
+            echo "=== RELEVANT LINES ==="
+            grep -iE "telegramdrive|tauri|AndroidRuntime|FATAL|Abort message|DEBUG" full_logcat.txt | head -120 || true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-logs
+          path: |
+            crash_buffer.txt
+            full_logcat.txt
+          if-no-files-found: ignore
