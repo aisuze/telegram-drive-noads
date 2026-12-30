@@ -82,14 +82,6 @@ jobs:
           $BT/apksigner sign --ks $KS --ks-pass pass:tdpass123 --key-pass pass:tdpass123 --out /tmp/signed.apk /tmp/aligned.apk
           cp /tmp/signed.apk "$APK"
 
-      - name: Locate APK
-        id: apk
-        run: |
-          APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*x86*debug*.apk" | head -1)
-          [ -z "$APK" ] && APK=$(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-          echo "APK: $APK"
-
       - name: Run on emulator and capture crash log
         uses: ReactiveCircus/android-emulator-runner@v2
         env:
@@ -102,35 +94,13 @@ jobs:
           disable-animations: false
           script: |
             adb install -t $(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
-            PKG="com.cameronamer.telegramdrive"
-            # bersihkan log lama
             adb logcat -c
-            # launch app
             adb shell monkey -p com.cameronamer.telegramdrive -c android.intent.category.LAUNCHER 1
             sleep 25
-            # === reproduce login flow: fill api_id / api_hash and tap phone login ===
+            # reproduce login flow: fill api_id / api_hash, tap phone login
             adb shell uiautomator dump /sdcard/ui.xml || true
             adb pull /sdcard/ui.xml ui_before.xml || true
-            python3 - <<'PYEOF'
-import re
-xml=open('ui_before.xml',encoding='utf-8').read()
-nodes=re.findall(r'<node[^>]*/>', xml)+re.findall(r'<node[^>]*>', xml)
-def bounds(n):
-    m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
-    if not m: return None
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)))
-edits=[b for n in nodes if 'class="android.widget.EditText"' in n for b in [bounds(n)] if b]
-btn=None
-for n in nodes:
-    if 'Lanjutkan masuk' in n or 'phone' in n.lower():
-        b=bounds(n)
-        if b: btn=b
-print('EDITS:', edits, 'BTN:', btn)
-with open('coords.txt','w') as f:
-    for i,b in enumerate(edits):
-        f.write(f"{(b[0]+b[2])//2} {(b[1]+b[3])//2}\n")
-    if btn: f.write(f"BTN {(btn[0]+btn[2])//2} {(btn[1]+btn[3])//2}\n")
-PYEOF
+            python3 .github/scripts/login-probe.py ui_before.xml || true
             cat coords.txt || true
             if [ -s coords.txt ]; then
               XY1=$(sed -n 1p coords.txt); XY2=$(sed -n 2p coords.txt)
@@ -148,8 +118,8 @@ PYEOF
             cat dump1.txt dump2.txt > full_logcat.txt
             adb logcat -d -b crash > crash_buffer.txt || true
             echo "=== APP LOG FILE ==="
-            adb shell run-as com.cameronamer.telegramdrive find files -name "*.log" 2>/dev/null | head -5
-            adb shell run-as com.cameronamer.telegramdrive cat $(adb shell run-as com.cameronamer.telegramdrive find files -name "*.log" 2>/dev/null | head -1) 2>/dev/null | tail -60 || true
+            LOGF=$(adb shell run-as com.cameronamer.telegramdrive find files -name "*.log" 2>/dev/null | head -1 | tr -d '\r')
+            [ -n "$LOGF" ] && adb shell run-as com.cameronamer.telegramdrive cat "$LOGF" 2>/dev/null | tail -80 || true
             echo "=== UI AFTER (errors) ==="
             grep -oE "Operasi[^\"]*" ui_after.xml 2>/dev/null | head -3 || true
             echo "=== CRASH BUFFER ==="
@@ -167,4 +137,6 @@ PYEOF
           path: |
             crash_buffer.txt
             full_logcat.txt
+            ui_before.xml
+            ui_after.xml
           if-no-files-found: ignore
