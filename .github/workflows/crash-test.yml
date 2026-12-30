@@ -85,8 +85,7 @@ jobs:
           emulator-boot-timeout: 3000
           disable-animations: false
           script: |
-            APK="${{ steps.apk.outputs.path }}"
-            adb install -t "$APK"
+            adb install -t app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk || adb install -t $(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
             PKG="com.cameronamer.telegramdrive"
             # bersihkan log lama
             adb logcat -c
