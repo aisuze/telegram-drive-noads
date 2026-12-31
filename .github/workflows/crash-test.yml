@@ -9,7 +9,7 @@ permissions:
 jobs:
   emulate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -90,8 +90,9 @@ jobs:
           api-level: 29
           arch: x86_64
           profile: pixel
-          emulator-boot-timeout: 3000
+          emulator-boot-timeout: 9000
           disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 2048 -cores 2
           script: |
             adb install -t $(find app/src-tauri/gen/android/app/build/outputs -name "*.apk" | head -1)
             adb logcat -c
